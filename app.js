@@ -90,6 +90,17 @@
     return `Faltan ${parts.join(' ')}`;
   }
 
+  function formatCLP(raw) {
+    const trimmed = (raw || '').trim();
+    if (!trimmed) return '';
+    const digitsOnly = trimmed.replace(/[$.\s,]/g, '').replace(/clp/gi, '');
+    if (/^\d+$/.test(digitsOnly)) {
+      const num = parseInt(digitsOnly, 10);
+      return `$${num.toLocaleString('es-CL')} CLP`;
+    }
+    return /clp/i.test(trimmed) ? trimmed : `${trimmed} CLP`;
+  }
+
   function getBaseUrl() {
     return window.location.href.split('?')[0].split('#')[0];
   }
@@ -1075,6 +1086,7 @@
     const pFormCard = document.getElementById('p-form-card');
     const pFormTitle = document.getElementById('p-form-title');
     const pLimitInfo = document.getElementById('p-limit-info');
+    const pMinAmountInfo = document.getElementById('p-min-amount-info');
     const pGiftCounter = document.getElementById('p-gift-counter');
     const pGiftForm = document.getElementById('p-gift-form');
     const pEditingGiftId = document.getElementById('p-editing-gift-id');
@@ -1246,13 +1258,20 @@
       pSyncCard.classList.toggle('hidden', cloudEnabled || (closed && count === 0));
 
       pGiftCounter.textContent = maxGifts ? `${count} / ${maxGifts}` : `${count}`;
-      const minAmountSuffix = config.minAmount ? ` Monto mínimo sugerido: ${config.minAmount}.` : '';
       if (maxGifts) {
-        pLimitInfo.textContent = (limitReached
+        pLimitInfo.textContent = limitReached
           ? `Alcanzaste el máximo de ${maxGifts} ${maxGifts === 1 ? 'regalo' : 'regalos'}. Puedes editar o quitar alguno si deseas cambiarlo.`
-          : `Puedes proponer hasta ${maxGifts} ${maxGifts === 1 ? 'regalo' : 'regalos'}.`) + minAmountSuffix;
+          : `Puedes proponer hasta ${maxGifts} ${maxGifts === 1 ? 'regalo' : 'regalos'}.`;
       } else {
-        pLimitInfo.textContent = `Puedes proponer la cantidad de regalos que desees.${minAmountSuffix}`;
+        pLimitInfo.textContent = 'Puedes proponer la cantidad de regalos que desees.';
+      }
+
+      const clpText = formatCLP(config.minAmount);
+      if (clpText) {
+        pMinAmountInfo.textContent = `💰 Valor mínimo del regalo: ${clpText}`;
+        pMinAmountInfo.classList.remove('hidden');
+      } else {
+        pMinAmountInfo.classList.add('hidden');
       }
 
       const isEditing = Boolean(pEditingGiftId.value);
@@ -1478,7 +1497,8 @@
     const totalGifts = state.participants.reduce((acc, p) => acc + p.gifts.length, 0);
     const pLabel = state.participants.length === 1 ? 'participante' : 'participantes';
     const gLabel = totalGifts === 1 ? 'regalo' : 'regalos';
-    const minLabel = state.minAmount ? ` · Monto mín.: ${state.minAmount}` : '';
+    const formattedMin = formatCLP(state.minAmount);
+    const minLabel = formattedMin ? ` · Valor mín.: ${formattedMin}` : '';
     const subtitle = `${state.participants.length} ${pLabel} · ${totalGifts} ${gLabel} en total${minLabel}`;
     ctx.fillText(subtitle, padX, 90);
 

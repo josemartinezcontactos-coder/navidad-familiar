@@ -111,9 +111,9 @@
             </div>
 
             <div class="form-group">
-              <label for="min-amount-input">Monto mínimo del regalo (opcional)</label>
-              <input type="text" id="min-amount-input" placeholder="Ej: $15.000 o 20 USD" maxlength="40">
-              <small class="help-text">Si lo defines, se mostrará como referencia a cada participante.</small>
+              <label for="min-amount-input">Valor mínimo del regalo en pesos chilenos (opcional)</label>
+              <input type="text" id="min-amount-input" inputmode="numeric" placeholder="Ej: 15000" maxlength="40">
+              <small class="help-text">Se mostrará formateado en pesos chilenos (ej: $15.000 CLP) a cada participante.</small>
             </div>
 
             <div class="form-group">
@@ -235,6 +235,7 @@
           <div>
             <h2 id="p-form-title">Agregar un regalo</h2>
             <p id="p-limit-info" class="card-desc">Cargando límite...</p>
+            <p id="p-min-amount-info" class="help-text hidden" style="margin-top:4px;font-weight:700;color:var(--primary);"></p>
           </div>
           <span id="p-gift-counter" class="counter-pill">0</span>
         </div>
