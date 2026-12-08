@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lista de Deseos de Navidad Familiar</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>">
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
@@ -230,10 +230,23 @@
       </div>
     </header>
 
+    <nav class="tab-nav tab-nav-2" aria-label="Vistas del participante">
+      <button type="button" class="tab-btn p-tab-btn active" data-ptab="mine">
+        <span class="tab-icon">🎁</span>
+        <span>Mi lista</span>
+      </button>
+      <button type="button" class="tab-btn p-tab-btn" data-ptab="all">
+        <span class="tab-icon">👨‍👩‍👧‍👦</span>
+        <span>Ver listas de todos</span>
+      </button>
+    </nav>
+
     <main class="app-main">
       <div id="p-closed-banner" class="alert alert-warning hidden">
         <strong>Recepción cerrada.</strong> El tiempo para proponer o editar regalos ha terminado. Ya no es posible hacer cambios en tu lista.
       </div>
+
+      <section id="ptab-mine" class="tab-panel p-tab-panel active">
 
       <section id="p-form-card" class="card">
         <div class="card-header row-between">
@@ -291,6 +304,20 @@
         <div class="form-actions">
           <button type="button" id="p-send-whatsapp-btn" class="btn btn-whatsapp">📲 Enviar por WhatsApp</button>
           <button type="button" id="p-copy-sync-btn" class="btn btn-outline">📋 Copiar enlace de mi lista</button>
+        </div>
+      </section>
+      </section>
+
+      <section id="ptab-all" class="tab-panel p-tab-panel">
+        <div class="card">
+          <div class="card-header row-between">
+            <div>
+              <h2>Listas de deseos de todos</h2>
+              <p class="card-desc">Solo lectura. Toca cualquier enlace de referencia para ver el regalo.</p>
+            </div>
+            <button type="button" id="p-refresh-all-btn" class="btn btn-sm btn-outline">🔄 Actualizar</button>
+          </div>
+          <div id="p-all-lists-container" class="admin-lists-container"></div>
         </div>
       </section>
 
@@ -368,7 +395,7 @@
     </div>
   </div>
 
-  <script src="config.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="config.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

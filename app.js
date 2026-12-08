@@ -1087,8 +1087,16 @@
     }
 
     let ctx = loadLocalParticipantContext();
+    let allParticipants = hasAdminInThisBrowser
+      ? loadAdminState().participants
+      : [ctx.participant];
+    let activePTab = 'mine';
 
     // DOM refs
+    const pTabBtns = document.querySelectorAll('.p-tab-btn');
+    const pTabPanels = document.querySelectorAll('.p-tab-panel');
+    const pAllListsContainer = document.getElementById('p-all-lists-container');
+    const pRefreshAllBtn = document.getElementById('p-refresh-all-btn');
     const pEventTitle = document.getElementById('p-event-title');
     const pParticipantName = document.getElementById('p-participant-name');
     const pStatusBadge = document.getElementById('p-status-badge');
@@ -1112,31 +1120,58 @@
     const pSendWhatsappBtn = document.getElementById('p-send-whatsapp-btn');
     const pCopySyncBtn = document.getElementById('p-copy-sync-btn');
 
-    async function pullParticipantFromCloud() {
-      if (!cloudEnabled) return;
-      try {
-        const [remoteConfig, remoteParticipant] = await Promise.all([
-          dbRequest(dbUrl, `events/${eventIdFromUrl}/config`, 'GET'),
-          dbRequest(dbUrl, `events/${eventIdFromUrl}/participants/${participantId}`, 'GET'),
-        ]);
-        if (remoteConfig) {
-          ctx.config = {
-            eventTitle: remoteConfig.eventTitle || ctx.config.eventTitle,
-            maxGifts: remoteConfig.maxGifts ?? null,
-            minAmount: remoteConfig.minAmount || '',
-            closingAt: remoteConfig.closingAt || '',
-            manualClosed: Boolean(remoteConfig.manualClosed),
-          };
-        }
-        if (remoteParticipant) {
-          ctx.participant.name = remoteParticipant.name || ctx.participant.name;
-          ctx.participant.gifts = normalizeGifts(remoteParticipant.gifts);
+    async function pullParticipantFromCloud(showToastOnDone = false) {
+      if (!cloudEnabled) {
+        if (hasAdminInThisBrowser) {
+          allParticipants = loadAdminState().participants;
+        } else {
+          allParticipants = [ctx.participant];
         }
         renderParticipant();
+        return;
+      }
+      try {
+        const remote = await dbRequest(dbUrl, `events/${eventIdFromUrl}`, 'GET');
+        if (remote?.config) {
+          ctx.config = {
+            eventTitle: remote.config.eventTitle || ctx.config.eventTitle,
+            maxGifts: remote.config.maxGifts ?? null,
+            minAmount: remote.config.minAmount || '',
+            closingAt: remote.config.closingAt || '',
+            manualClosed: Boolean(remote.config.manualClosed),
+          };
+        }
+        if (remote?.participants && typeof remote.participants === 'object') {
+          allParticipants = Object.entries(remote.participants).map(([id, pData]) => ({
+            id,
+            name: pData?.name || 'Participante',
+            gifts: normalizeGifts(pData?.gifts),
+          }));
+          const me = allParticipants.find((p) => p.id === participantId);
+          if (me) {
+            ctx.participant.name = me.name;
+            ctx.participant.gifts = me.gifts;
+          }
+        }
+        renderParticipant();
+        if (showToastOnDone) showToast('Listas actualizadas');
       } catch {
-        // Keep cached view if offline
+        if (showToastOnDone) showToast('No se pudo actualizar desde la nube');
       }
     }
+
+    pTabBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activePTab = btn.dataset.ptab;
+        pTabBtns.forEach((b) => b.classList.toggle('active', b.dataset.ptab === activePTab));
+        pTabPanels.forEach((panel) => panel.classList.toggle('active', panel.id === `ptab-${activePTab}`));
+        if (activePTab === 'all') {
+          pullParticipantFromCloud(false);
+        }
+      });
+    });
+
+    pRefreshAllBtn.addEventListener('click', () => pullParticipantFromCloud(true));
 
     async function saveParticipantGifts(nextGifts) {
       ctx.participant.gifts = nextGifts;
@@ -1238,6 +1273,9 @@
     function renderParticipant() {
       if (!cloudEnabled) {
         ctx = loadLocalParticipantContext();
+        allParticipants = hasAdminInThisBrowser
+          ? loadAdminState().participants
+          : [ctx.participant];
       }
       const { config, participant } = ctx;
       const closed = isClosed(config);
@@ -1323,6 +1361,10 @@
           })
         );
       });
+
+      if (activePTab === 'all') {
+        renderReadOnlyLists(pAllListsContainer, { participants: allParticipants });
+      }
     }
 
     renderParticipant();
