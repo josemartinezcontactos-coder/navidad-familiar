@@ -214,6 +214,7 @@
     let state = loadAdminState();
     let activeTab = 'config';
     let isSyncing = false;
+    let configDirty = false;
 
     if (initialImportToken) {
       const imported = applyImportToken(state, initialImportToken);
@@ -409,6 +410,13 @@
       }
     });
 
+    configForm.addEventListener('input', () => {
+      configDirty = true;
+    });
+    configForm.addEventListener('change', () => {
+      configDirty = true;
+    });
+
     configForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (isClosed(state)) {
@@ -429,6 +437,7 @@
       state.eventTitle = title;
       state.maxGifts = maxGifts;
       state.closingAt = closingInput.value;
+      configDirty = false;
       saveAdminState(state);
       renderAll();
       await pushConfigToCloud();
@@ -690,7 +699,9 @@
       }
 
       // DB Config card
-      dbUrlInput.value = state.dbUrl || '';
+      if (document.activeElement !== dbUrlInput) {
+        dbUrlInput.value = state.dbUrl || '';
+      }
       dbStatusBadge.textContent = hasDb ? '☁️ Conectada' : 'Solo local';
       dbStatusBadge.classList.toggle('connected', hasDb);
       if (hasDb) {
@@ -703,16 +714,18 @@
       importManualCard.classList.toggle('hidden', hasDb);
       refreshListsBtn.classList.toggle('hidden', !hasDb);
 
-      // Config Tab
-      eventTitleInput.value = state.eventTitle || '';
-      if (state.maxGifts === null || state.maxGifts === undefined) {
-        unlimitedCheckbox.checked = true;
-        maxGiftsInput.value = '';
-      } else {
-        unlimitedCheckbox.checked = false;
-        maxGiftsInput.value = String(state.maxGifts);
+      // Config Tab (do not overwrite unsaved user edits during background sync)
+      if (!configDirty && !configForm.contains(document.activeElement)) {
+        eventTitleInput.value = state.eventTitle || '';
+        if (state.maxGifts === null || state.maxGifts === undefined) {
+          unlimitedCheckbox.checked = true;
+          maxGiftsInput.value = '';
+        } else {
+          unlimitedCheckbox.checked = false;
+          maxGiftsInput.value = String(state.maxGifts);
+        }
+        closingInput.value = state.closingAt || '';
       }
-      closingInput.value = state.closingAt || '';
 
       configLockedBanner.classList.toggle('hidden', !closed);
       eventTitleInput.disabled = closed;
