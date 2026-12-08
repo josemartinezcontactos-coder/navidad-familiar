@@ -151,6 +151,7 @@
       dbUrl: presetDb,
       eventTitle: 'Lista de Deseos de Navidad',
       maxGifts: null, // null = sin límite
+      minAmount: '',
       closingAt: '',
       manualClosed: false,
       participants: [],
@@ -247,6 +248,7 @@
     const eventTitleInput = document.getElementById('event-title-input');
     const maxGiftsInput = document.getElementById('max-gifts-input');
     const unlimitedCheckbox = document.getElementById('unlimited-gifts-checkbox');
+    const minAmountInput = document.getElementById('min-amount-input');
     const closingInput = document.getElementById('closing-datetime-input');
     const saveConfigBtn = document.getElementById('save-config-btn');
     const toggleCloseBtn = document.getElementById('toggle-close-btn');
@@ -289,6 +291,7 @@
       return {
         eventTitle: state.eventTitle,
         maxGifts: state.maxGifts,
+        minAmount: state.minAmount || '',
         closingAt: state.closingAt,
         manualClosed: state.manualClosed,
       };
@@ -330,6 +333,7 @@
         if (remote.config) {
           state.eventTitle = remote.config.eventTitle || state.eventTitle;
           state.maxGifts = remote.config.maxGifts ?? null;
+          state.minAmount = remote.config.minAmount || '';
           state.closingAt = remote.config.closingAt || '';
           state.manualClosed = Boolean(remote.config.manualClosed);
         }
@@ -436,6 +440,7 @@
 
       state.eventTitle = title;
       state.maxGifts = maxGifts;
+      state.minAmount = minAmountInput.value.trim();
       state.closingAt = closingInput.value;
       configDirty = false;
       saveAdminState(state);
@@ -523,6 +528,7 @@
       const payload = {
         t: state.eventTitle,
         m: state.maxGifts,
+        ma: state.minAmount || '',
         c: state.closingAt,
         mc: state.manualClosed,
         pid: participant.id,
@@ -724,6 +730,7 @@
           unlimitedCheckbox.checked = false;
           maxGiftsInput.value = String(state.maxGifts);
         }
+        minAmountInput.value = state.minAmount || '';
         closingInput.value = state.closingAt || '';
       }
 
@@ -731,6 +738,7 @@
       eventTitleInput.disabled = closed;
       unlimitedCheckbox.disabled = closed;
       maxGiftsInput.disabled = closed || unlimitedCheckbox.checked;
+      minAmountInput.disabled = closed;
       closingInput.disabled = closed;
       saveConfigBtn.disabled = closed;
       toggleCloseBtn.textContent = closed ? 'Reabrir recepción' : 'Cerrar recepción ahora';
@@ -1002,6 +1010,7 @@
           config: {
             eventTitle: adminState.eventTitle,
             maxGifts: adminState.maxGifts,
+            minAmount: adminState.minAmount || '',
             closingAt: adminState.closingAt,
             manualClosed: adminState.manualClosed,
           },
@@ -1030,12 +1039,14 @@
         ? {
             eventTitle: decoded.t || 'Lista de Deseos de Navidad',
             maxGifts: decoded.m ?? null,
+            minAmount: decoded.ma || '',
             closingAt: decoded.c || '',
             manualClosed: Boolean(decoded.mc),
           }
         : {
             eventTitle: 'Lista de Deseos de Navidad',
             maxGifts: null,
+            minAmount: '',
             closingAt: '',
             manualClosed: false,
           };
@@ -1089,6 +1100,7 @@
           ctx.config = {
             eventTitle: remoteConfig.eventTitle || ctx.config.eventTitle,
             maxGifts: remoteConfig.maxGifts ?? null,
+            minAmount: remoteConfig.minAmount || '',
             closingAt: remoteConfig.closingAt || '',
             manualClosed: Boolean(remoteConfig.manualClosed),
           };
@@ -1234,12 +1246,13 @@
       pSyncCard.classList.toggle('hidden', cloudEnabled || (closed && count === 0));
 
       pGiftCounter.textContent = maxGifts ? `${count} / ${maxGifts}` : `${count}`;
+      const minAmountSuffix = config.minAmount ? ` Monto mínimo sugerido: ${config.minAmount}.` : '';
       if (maxGifts) {
-        pLimitInfo.textContent = limitReached
+        pLimitInfo.textContent = (limitReached
           ? `Alcanzaste el máximo de ${maxGifts} ${maxGifts === 1 ? 'regalo' : 'regalos'}. Puedes editar o quitar alguno si deseas cambiarlo.`
-          : `Puedes proponer hasta ${maxGifts} ${maxGifts === 1 ? 'regalo' : 'regalos'}.`;
+          : `Puedes proponer hasta ${maxGifts} ${maxGifts === 1 ? 'regalo' : 'regalos'}.`) + minAmountSuffix;
       } else {
-        pLimitInfo.textContent = 'Puedes proponer la cantidad de regalos que desees.';
+        pLimitInfo.textContent = `Puedes proponer la cantidad de regalos que desees.${minAmountSuffix}`;
       }
 
       const isEditing = Boolean(pEditingGiftId.value);
@@ -1465,7 +1478,8 @@
     const totalGifts = state.participants.reduce((acc, p) => acc + p.gifts.length, 0);
     const pLabel = state.participants.length === 1 ? 'participante' : 'participantes';
     const gLabel = totalGifts === 1 ? 'regalo' : 'regalos';
-    const subtitle = `${state.participants.length} ${pLabel} · ${totalGifts} ${gLabel} en total`;
+    const minLabel = state.minAmount ? ` · Monto mín.: ${state.minAmount}` : '';
+    const subtitle = `${state.participants.length} ${pLabel} · ${totalGifts} ${gLabel} en total${minLabel}`;
     ctx.fillText(subtitle, padX, 90);
 
     if (state.closingAt) {
