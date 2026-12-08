@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lista de Deseos de Navidad Familiar</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- VISTA ADMINISTRADOR -->
+  <div id="admin-view" class="app-shell hidden">
+    <header class="app-header">
+      <div class="header-top">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">🎄</span>
+          <div>
+            <h1 id="header-event-title">Lista de Deseos de Navidad</h1>
+            <p class="subtitle">Panel de organización familiar</p>
+          </div>
+        </div>
+        <span id="admin-status-badge" class="status-badge status-open">Recepción abierta</span>
+      </div>
+      <div id="admin-deadline-bar" class="deadline-bar">
+        <span id="admin-deadline-text">Configura una fecha y hora de cierre</span>
+      </div>
+    </header>
+
+    <nav class="tab-nav" aria-label="Secciones de administración">
+      <button type="button" class="tab-btn active" data-tab="config">
+        <span class="tab-icon">⚙️</span>
+        <span>Configuración</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="participants">
+        <span class="tab-icon">👨‍👩‍👧‍👦</span>
+        <span>Participantes</span>
+        <span id="tab-participants-count" class="tab-badge">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="lists">
+        <span class="tab-icon">🎁</span>
+        <span>Listas</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="result">
+        <span class="tab-icon">🖼️</span>
+        <span>Resultado</span>
+      </button>
+    </nav>
+
+    <main class="app-main">
+      <!-- TAB: CONFIGURACIÓN -->
+      <section id="tab-config" class="tab-panel active">
+        <div class="card">
+          <div class="card-header row-between">
+            <div>
+              <h2>Base de datos en la nube</h2>
+              <p class="card-desc">Conecta Firebase Realtime Database para que cada participante guarde sus regalos automáticamente desde su celular.</p>
+            </div>
+            <span id="db-status-badge" class="counter-pill">Solo local</span>
+          </div>
+
+          <form id="db-config-form" class="form-stack">
+            <div class="form-group">
+              <label for="db-url-input">URL de Firebase Realtime Database</label>
+              <div class="inline-form">
+                <input type="url" id="db-url-input" placeholder="https://tu-proyecto-default-rtdb.firebaseio.com">
+                <button type="submit" id="save-db-btn" class="btn btn-primary">Conectar</button>
+              </div>
+              <small id="db-event-id-text" class="help-text hidden"></small>
+            </div>
+          </form>
+
+          <details class="help-details">
+            <summary>¿Cómo crear la base de datos gratis en 2 minutos?</summary>
+            <ol class="help-steps">
+              <li>Entra a <strong>console.firebase.google.com</strong> y crea un proyecto nuevo (gratis, plan Spark).</li>
+              <li>En el menú izquierdo ve a <strong>Compilación &gt; Realtime Database</strong> y haz clic en <strong>Crear base de datos</strong>.</li>
+              <li>Elige <strong>Comenzar en modo de prueba</strong> y copia la URL que termina en <code>.firebaseio.com</code> (o <code>.firebasedatabase.app</code>).</li>
+              <li>Pégala arriba y presiona <strong>Conectar</strong>. ¡Listo!</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Configuración del intercambio</h2>
+            <p class="card-desc">Define las reglas de la lista de deseos mientras la recepción esté abierta.</p>
+          </div>
+
+          <div id="config-locked-banner" class="alert alert-warning hidden">
+            <strong>Recepción cerrada.</strong> La configuración y las listas están bloqueadas. Puedes descargar la imagen final en la pestaña <strong>Resultado</strong> o reabrir la recepción cambiando la fecha de cierre.
+          </div>
+
+          <form id="config-form" class="form-stack">
+            <div class="form-group">
+              <label for="event-title-input">Nombre del evento</label>
+              <input type="text" id="event-title-input" placeholder="Ej: Navidad Familiar 2026" maxlength="80">
+            </div>
+
+            <div class="form-group">
+              <label for="max-gifts-input">Cantidad de regalos por participante</label>
+              <div class="limit-row">
+                <input type="number" id="max-gifts-input" min="1" step="1" placeholder="Ej: 3 (sin máximo fijo)">
+                <label class="checkbox-pill">
+                  <input type="checkbox" id="unlimited-gifts-checkbox">
+                  <span>Sin límite</span>
+                </label>
+              </div>
+              <small class="help-text">Elige cualquier cantidad que desees o marca "Sin límite".</small>
+            </div>
+
+            <div class="form-group">
+              <label for="closing-datetime-input">Fecha y hora de cierre</label>
+              <input type="datetime-local" id="closing-datetime-input">
+              <small class="help-text">Después de esta fecha y hora, los participantes no podrán modificar sus listas.</small>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" id="save-config-btn" class="btn btn-primary">Guardar configuración</button>
+              <button type="button" id="toggle-close-btn" class="btn btn-outline">Cerrar recepción ahora</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- TAB: PARTICIPANTES -->
+      <section id="tab-participants" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>Participantes y enlaces individuales</h2>
+            <p class="card-desc">Agrega a las personas que quieras y comparte su enlace único para que agreguen sus regalos.</p>
+          </div>
+
+          <form id="add-participant-form" class="inline-form">
+            <input type="text" id="new-participant-name" placeholder="Nombre del participante (ej: Mamá, Sofía...)" maxlength="50" required>
+            <button type="submit" id="add-participant-btn" class="btn btn-primary">Agregar</button>
+          </form>
+
+          <div id="participants-empty" class="empty-state">
+            <span class="empty-icon">✨</span>
+            <p>Aún no hay participantes. Agrega el primero arriba para generar su enlace individual.</p>
+          </div>
+
+          <ul id="participants-list" class="participants-list"></ul>
+        </div>
+
+        <div id="import-manual-card" class="card">
+          <div class="card-header">
+            <h3>Importar lista enviada por un participante</h3>
+            <p class="card-desc">Si alguien te envió su lista por WhatsApp desde otro celular, abre su enlace o pega aquí el enlace/código recibido.</p>
+          </div>
+          <div class="inline-form">
+            <input type="text" id="import-link-input" placeholder="Pega aquí el enlace o código enviado por el participante">
+            <button type="button" id="import-link-btn" class="btn btn-secondary">Importar</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: LISTAS -->
+      <section id="tab-lists" class="tab-panel">
+        <div class="card">
+          <div class="card-header row-between">
+            <div>
+              <h2>Listas de deseos</h2>
+              <p class="card-desc" id="lists-subtitle">Consulta y edita los regalos propuestos mientras la recepción esté abierta.</p>
+            </div>
+            <button type="button" id="refresh-lists-btn" class="btn btn-sm btn-outline hidden">🔄 Actualizar</button>
+          </div>
+
+          <div id="admin-lists-container" class="admin-lists-container"></div>
+        </div>
+      </section>
+
+      <!-- TAB: RESULTADO -->
+      <section id="tab-result" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>Resultado para compartir por WhatsApp</h2>
+            <p id="result-status-desc" class="card-desc">Vista previa de la imagen resumen con todos los participantes y sus regalos.</p>
+          </div>
+
+          <div id="result-open-notice" class="alert alert-info">
+            <strong>La recepción sigue abierta.</strong> Cuando cierre (automáticamente o al cerrarla manualmente), aquí tendrás la versión final lista para descargar y compartir.
+          </div>
+
+          <div class="result-actions">
+            <button type="button" id="download-image-btn" class="btn btn-primary btn-lg">
+              ⬇️ Descargar imagen (PNG)
+            </button>
+            <button type="button" id="share-whatsapp-btn" class="btn btn-whatsapp btn-lg">
+              📲 Compartir por WhatsApp
+            </button>
+          </div>
+
+          <div class="canvas-preview-wrap">
+            <canvas id="result-canvas" class="result-canvas"></canvas>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- VISTA PARTICIPANTE (ENLACE INDIVIDUAL) -->
+  <div id="participant-view" class="app-shell hidden">
+    <header class="app-header">
+      <div class="header-top">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">🎁</span>
+          <div>
+            <h1 id="p-event-title">Lista de Deseos de Navidad</h1>
+            <p class="subtitle">Hola, <strong id="p-participant-name">Participante</strong></p>
+          </div>
+        </div>
+        <span id="p-status-badge" class="status-badge status-open">Recepción abierta</span>
+      </div>
+      <div id="p-deadline-bar" class="deadline-bar">
+        <span id="p-deadline-text">Cargando fecha de cierre...</span>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <div id="p-closed-banner" class="alert alert-warning hidden">
+        <strong>Recepción cerrada.</strong> El tiempo para proponer o editar regalos ha terminado. Ya no es posible hacer cambios en tu lista.
+      </div>
+
+      <section id="p-form-card" class="card">
+        <div class="card-header row-between">
+          <div>
+            <h2 id="p-form-title">Agregar un regalo</h2>
+            <p id="p-limit-info" class="card-desc">Cargando límite...</p>
+          </div>
+          <span id="p-gift-counter" class="counter-pill">0</span>
+        </div>
+
+        <form id="p-gift-form" class="form-stack">
+          <input type="hidden" id="p-editing-gift-id">
+          <div class="form-group">
+            <label for="p-gift-desc">Descripción del regalo <span class="required">*</span></label>
+            <input type="text" id="p-gift-desc" placeholder="Ej: Audífonos inalámbricos, Suéter tejido..." maxlength="140" required>
+          </div>
+
+          <div class="form-group">
+            <label for="p-gift-notes">Observaciones (opcional)</label>
+            <textarea id="p-gift-notes" rows="2" placeholder="Ej: Color verde oliva, talla M, marca preferida..." maxlength="240"></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="p-gift-link">Enlace de referencia (opcional)</label>
+            <input type="url" id="p-gift-link" placeholder="https://ejemplo.com/producto">
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" id="p-save-gift-btn" class="btn btn-primary">Agregar regalo</button>
+            <button type="button" id="p-cancel-edit-btn" class="btn btn-outline hidden">Cancelar edición</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>Tu lista de deseos</h2>
+          <p class="card-desc">Solo tú puedes ver y editar tus regalos desde este enlace.</p>
+        </div>
+
+        <div id="p-gifts-empty" class="empty-state">
+          <span class="empty-icon">🎄</span>
+          <p>Todavía no has agregado regalos a tu lista.</p>
+        </div>
+
+        <ul id="p-gifts-list" class="gifts-list"></ul>
+      </section>
+
+      <section id="p-sync-card" class="card card-accent">
+        <div class="card-header">
+          <h3>Enviar mi lista al organizador</h3>
+          <p class="card-desc">Cuando termines (o si haces cambios), envía tu lista al organizador por WhatsApp para que quede registrada.</p>
+        </div>
+        <div class="form-actions">
+          <button type="button" id="p-send-whatsapp-btn" class="btn btn-whatsapp">📲 Enviar por WhatsApp</button>
+          <button type="button" id="p-copy-sync-btn" class="btn btn-outline">📋 Copiar enlace de mi lista</button>
+        </div>
+      </section>
+
+      <footer class="participant-footer">
+        <a href="./" id="back-to-admin-link" class="subtle-link hidden">Volver al panel de administrador</a>
+      </footer>
+    </main>
+  </div>
+
+  <!-- MODAL PARA EDITAR REGALO DESDE ADMIN -->
+  <div id="admin-gift-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modal-title">Editar regalo</h3>
+        <button type="button" id="modal-close-btn" class="icon-btn" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="admin-gift-form" class="form-stack">
+        <input type="hidden" id="admin-modal-participant-id">
+        <input type="hidden" id="admin-modal-gift-id">
+        <div class="form-group">
+          <label for="admin-gift-desc">Descripción del regalo <span class="required">*</span></label>
+          <input type="text" id="admin-gift-desc" maxlength="140" required>
+        </div>
+        <div class="form-group">
+          <label for="admin-gift-notes">Observaciones (opcional)</label>
+          <textarea id="admin-gift-notes" rows="2" maxlength="240" placeholder="Color, talla, preferencias..."></textarea>
+        </div>
+        <div class="form-group">
+          <label for="admin-gift-link">Enlace de referencia (opcional)</label>
+          <input type="url" id="admin-gift-link" placeholder="https://ejemplo.com/producto">
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Guardar</button>
+          <button type="button" id="modal-cancel-btn" class="btn btn-outline">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
