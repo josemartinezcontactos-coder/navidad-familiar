@@ -213,13 +213,13 @@
   if (participantIdParam) {
     initParticipantMode(participantIdParam, encodedEventParam, eventIdParam, encodedDbParam);
   } else {
-    initAdminMode(importParam);
+    initAdminMode(importParam, eventIdParam, encodedDbParam);
   }
 
   // =========================================================
   // ADMIN MODE
   // =========================================================
-  function initAdminMode(initialImportToken) {
+  function initAdminMode(initialImportToken, eventIdFromUrl, encodedDbFromUrl) {
     const adminView = document.getElementById('admin-view');
     adminView.classList.remove('hidden');
 
@@ -227,6 +227,17 @@
     let activeTab = 'config';
     let isSyncing = false;
     let configDirty = false;
+
+    if (eventIdFromUrl && encodedDbFromUrl) {
+      const remoteDb = normalizeDbUrl(decodeData(encodedDbFromUrl) || '');
+      if (remoteDb) {
+        state.eventId = eventIdFromUrl;
+        state.dbUrl = remoteDb;
+        saveAdminState(state);
+        window.history.replaceState({}, document.title, getBaseUrl());
+        showToast('Panel conectado a tu evento en la nube');
+      }
+    }
 
     if (initialImportToken) {
       const imported = applyImportToken(state, initialImportToken);
@@ -252,6 +263,9 @@
     const dbStatusBadge = document.getElementById('db-status-badge');
     const dbEventIdText = document.getElementById('db-event-id-text');
     const saveDbBtn = document.getElementById('save-db-btn');
+    const adminSyncLinkRow = document.getElementById('admin-sync-link-row');
+    const copyAdminLinkBtn = document.getElementById('copy-admin-link-btn');
+    const waAdminLinkBtn = document.getElementById('wa-admin-link-btn');
 
     // Config refs
     const configForm = document.getElementById('config-form');
@@ -414,6 +428,27 @@
     });
 
     refreshListsBtn.addEventListener('click', () => pullFromCloud(false));
+
+    function buildAdminSyncLink() {
+      const query = new URLSearchParams({
+        event: state.eventId,
+        db: encodeData(state.dbUrl),
+      });
+      return `${getBaseUrl()}?${query.toString()}`;
+    }
+
+    copyAdminLinkBtn.addEventListener('click', async () => {
+      if (!state.dbUrl) return;
+      const ok = await copyToClipboard(buildAdminSyncLink());
+      showToast(ok ? 'Enlace de administrador copiado' : 'No se pudo copiar el enlace');
+    });
+
+    waAdminLinkBtn.addEventListener('click', () => {
+      if (!state.dbUrl) return;
+      const link = buildAdminSyncLink();
+      const msg = `🎄 Enlace de administrador para "${state.eventTitle}" (úsalo en tu celular):\n${link}`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+    });
 
     unlimitedCheckbox.addEventListener('change', () => {
       if (unlimitedCheckbox.checked) {
@@ -724,8 +759,10 @@
       if (hasDb) {
         dbEventIdText.textContent = `ID del evento en la nube: ${state.eventId}`;
         dbEventIdText.classList.remove('hidden');
+        adminSyncLinkRow.classList.remove('hidden');
       } else {
         dbEventIdText.classList.add('hidden');
+        adminSyncLinkRow.classList.add('hidden');
       }
 
       importManualCard.classList.toggle('hidden', hasDb);
