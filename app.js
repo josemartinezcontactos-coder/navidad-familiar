@@ -209,9 +209,12 @@
   const eventIdParam = params.get('event');
   const encodedDbParam = params.get('db');
   const importParam = params.get('import');
+  const resultsParam = params.get('results');
 
   if (participantIdParam) {
     initParticipantMode(participantIdParam, encodedEventParam, eventIdParam, encodedDbParam);
+  } else if (resultsParam) {
+    initResultsMode(eventIdParam, encodedDbParam);
   } else {
     initAdminMode(importParam, eventIdParam, encodedDbParam);
   }
@@ -294,11 +297,12 @@
     const refreshListsBtn = document.getElementById('refresh-lists-btn');
 
     // Result refs
-    const resultOpenNotice = document.getElementById('result-open-notice');
+    const resultNoDbNotice = document.getElementById('result-no-db-notice');
     const resultStatusDesc = document.getElementById('result-status-desc');
-    const downloadImageBtn = document.getElementById('download-image-btn');
-    const shareWhatsappBtn = document.getElementById('share-whatsapp-btn');
-    const resultCanvas = document.getElementById('result-canvas');
+    const shareResultsWaBtn = document.getElementById('share-results-wa-btn');
+    const copyResultsLinkBtn = document.getElementById('copy-results-link-btn');
+    const openResultsLink = document.getElementById('open-results-link');
+    const adminResultsPreview = document.getElementById('admin-results-preview');
 
     // Modal refs
     const modal = document.getElementById('admin-gift-modal');
@@ -391,7 +395,7 @@
         pullFromCloud(true);
       }
       if (tabName === 'result') {
-        renderResultCanvas(resultCanvas, state);
+        renderReadOnlyLists(adminResultsPreview, state);
       }
     }
 
@@ -677,55 +681,24 @@
       showToast('Regalo guardado');
     });
 
-    downloadImageBtn.addEventListener('click', () => {
-      renderResultCanvas(resultCanvas, state);
-      resultCanvas.toBlob((blob) => {
-        if (!blob) return;
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'lista-navidad-familiar.png';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        showToast('Imagen descargada');
-      }, 'image/png');
+    function buildResultsLink() {
+      const query = new URLSearchParams({ results: '1' });
+      if (state.dbUrl) {
+        query.set('event', state.eventId);
+        query.set('db', encodeData(state.dbUrl));
+      }
+      return `${getBaseUrl()}?${query.toString()}`;
+    }
+
+    copyResultsLinkBtn.addEventListener('click', async () => {
+      const ok = await copyToClipboard(buildResultsLink());
+      showToast(ok ? 'Enlace de resultados copiado' : 'No se pudo copiar el enlace');
     });
 
-    shareWhatsappBtn.addEventListener('click', () => {
-      renderResultCanvas(resultCanvas, state);
-      resultCanvas.toBlob(async (blob) => {
-        if (!blob) return;
-        const file = new File([blob], 'lista-navidad-familiar.png', { type: 'image/png' });
-        const shareText = `🎄 ${state.eventTitle} - Lista de deseos final`;
-
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          try {
-            await navigator.share({
-              files: [file],
-              title: state.eventTitle,
-              text: shareText,
-            });
-            return;
-          } catch (err) {
-            if (err && err.name === 'AbortError') return;
-          }
-        }
-
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'lista-navidad-familiar.png';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-
-        showToast('Imagen descargada. Adjúntala en WhatsApp para compartirla.');
-        const waUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
-        window.open(waUrl, '_blank', 'noopener');
-      }, 'image/png');
+    shareResultsWaBtn.addEventListener('click', () => {
+      const link = buildResultsLink();
+      const msg = `🎄 ¡Aquí pueden ver en tiempo real todas las listas de regalos de "${state.eventTitle}" (con enlaces para abrir cada regalo)!:\n${link}`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
     });
 
     function renderAll() {
@@ -979,13 +952,14 @@
       }
 
       // Result Tab
-      resultOpenNotice.classList.toggle('hidden', closed);
+      resultNoDbNotice.classList.toggle('hidden', hasDb);
+      openResultsLink.href = buildResultsLink();
       resultStatusDesc.textContent = closed
-        ? '¡Recepción cerrada! Descarga esta imagen o compártela directamente por WhatsApp.'
-        : 'Vista previa de la imagen resumen con todos los participantes y sus regalos.';
+        ? 'Recepción cerrada. Comparte este enlace por WhatsApp para que todos vean las listas finales y abran los enlaces de cada regalo.'
+        : 'Comparte este enlace por WhatsApp para que todos vean las listas en tiempo real con enlaces clicables.';
 
       if (activeTab === 'result') {
-        renderResultCanvas(resultCanvas, state);
+        renderReadOnlyLists(adminResultsPreview, state);
       }
     }
 
@@ -1412,221 +1386,153 @@
       link.href = gift.link;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
-      link.textContent = `🔗 ${gift.link}`;
+      link.textContent = `🔗 Abrir enlace de referencia (${gift.link})`;
       li.appendChild(link);
     }
 
     return li;
   }
 
-  // =========================================================
-  // CANVAS IMAGE GENERATOR (FOR WHATSAPP / DOWNLOAD)
-  // =========================================================
-  function wrapText(ctx, text, maxWidth) {
-    if (!text) return [];
-    const words = text.split(/\s+/);
-    const lines = [];
-    let current = '';
+  function renderReadOnlyLists(container, state) {
+    container.innerHTML = '';
+    if (!state.participants || state.participants.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.innerHTML = '<span class="empty-icon">🎁</span><p>Todavía no hay participantes registrados.</p>';
+      container.appendChild(empty);
+      return;
+    }
 
-    for (const word of words) {
-      const test = current ? `${current} ${word}` : word;
-      if (ctx.measureText(test).width <= maxWidth) {
-        current = test;
+    state.participants.forEach((p) => {
+      const block = document.createElement('div');
+      block.className = 'admin-participant-block';
+
+      const header = document.createElement('div');
+      header.className = 'admin-participant-header';
+
+      const title = document.createElement('h3');
+      title.textContent = `🎁 ${p.name}`;
+
+      const pill = document.createElement('span');
+      pill.className = 'counter-pill';
+      pill.textContent = `${p.gifts.length} ${p.gifts.length === 1 ? 'regalo' : 'regalos'}`;
+
+      header.append(title, pill);
+      block.appendChild(header);
+
+      if (p.gifts.length === 0) {
+        const pEmpty = document.createElement('p');
+        pEmpty.className = 'help-text';
+        pEmpty.textContent = 'Sin regalos agregados todavía.';
+        block.appendChild(pEmpty);
       } else {
-        if (current) lines.push(current);
-        if (ctx.measureText(word).width > maxWidth) {
-          let chunk = '';
-          for (const ch of word) {
-            if (ctx.measureText(chunk + ch).width > maxWidth) {
-              lines.push(chunk);
-              chunk = ch;
-            } else {
-              chunk += ch;
-            }
+        const ul = document.createElement('ul');
+        ul.className = 'gifts-list';
+        p.gifts.forEach((g, idx) => {
+          ul.appendChild(createGiftListItem(g, idx, { editable: false }));
+        });
+        block.appendChild(ul);
+      }
+
+      container.appendChild(block);
+    });
+  }
+
+  // =========================================================
+  // PUBLIC READ-ONLY RESULTS MODE (REAL-TIME)
+  // =========================================================
+  function initResultsMode(eventIdFromUrl, encodedDbFromUrl) {
+    const resultsView = document.getElementById('results-view');
+    resultsView.classList.remove('hidden');
+
+    const dbUrlFromUrl = encodedDbFromUrl ? normalizeDbUrl(decodeData(encodedDbFromUrl) || '') : '';
+    const dbUrl = dbUrlFromUrl || normalizeDbUrl(window.APP_CONFIG?.databaseUrl || '');
+    const cloudEnabled = Boolean(dbUrl && eventIdFromUrl);
+
+    if (localStorage.getItem(STORAGE_KEY)) {
+      const backLink = document.getElementById('r-back-to-admin-link');
+      backLink.href = getBaseUrl();
+      backLink.classList.remove('hidden');
+    }
+
+    const rEventTitle = document.getElementById('r-event-title');
+    const rEventSummary = document.getElementById('r-event-summary');
+    const rStatusBadge = document.getElementById('r-status-badge');
+    const rDeadlineText = document.getElementById('r-deadline-text');
+    const rMinAmountInfo = document.getElementById('r-min-amount-info');
+    const rRefreshBtn = document.getElementById('r-refresh-btn');
+    const rListsContainer = document.getElementById('r-lists-container');
+
+    let viewState = loadAdminState();
+
+    function renderResults() {
+      const closed = isClosed(viewState);
+      const totalGifts = viewState.participants.reduce((acc, p) => acc + p.gifts.length, 0);
+      const pLabel = viewState.participants.length === 1 ? 'participante' : 'participantes';
+      const gLabel = totalGifts === 1 ? 'regalo' : 'regalos';
+
+      rEventTitle.textContent = viewState.eventTitle || 'Lista de Deseos de Navidad';
+      rEventSummary.textContent = `${viewState.participants.length} ${pLabel} · ${totalGifts} ${gLabel}`;
+      rStatusBadge.textContent = closed ? 'Recepción cerrada' : 'Recepción abierta';
+      rStatusBadge.className = `status-badge ${closed ? 'status-closed' : 'status-open'}`;
+
+      if (closed) {
+        rDeadlineText.textContent = viewState.manualClosed
+          ? 'La recepción fue cerrada por el organizador'
+          : viewState.closingAt
+            ? `Cerró el ${formatDateTime(viewState.closingAt)}`
+            : 'Recepción cerrada';
+      } else if (viewState.closingAt) {
+        const cd = formatCountdown(viewState.closingAt);
+        rDeadlineText.textContent = `Cierra: ${formatDateTime(viewState.closingAt)}${cd ? ` (${cd})` : ''}`;
+      } else {
+        rDeadlineText.textContent = cloudEnabled ? '☁️ Actualización en tiempo real' : 'Vista de resultados';
+      }
+
+      const clpText = formatCLP(viewState.minAmount);
+      rMinAmountInfo.textContent = clpText
+        ? `Valor mínimo sugerido: ${clpText} · Toca cualquier enlace para ver el regalo.`
+        : 'Toca cualquier enlace de referencia para ver el regalo.';
+
+      renderReadOnlyLists(rListsContainer, viewState);
+    }
+
+    async function pullResults(showToastOnDone = false) {
+      if (!cloudEnabled) {
+        viewState = loadAdminState();
+        renderResults();
+        return;
+      }
+      try {
+        const remote = await dbRequest(dbUrl, `events/${eventIdFromUrl}`, 'GET');
+        if (remote) {
+          if (remote.config) {
+            viewState.eventTitle = remote.config.eventTitle || viewState.eventTitle;
+            viewState.maxGifts = remote.config.maxGifts ?? null;
+            viewState.minAmount = remote.config.minAmount || '';
+            viewState.closingAt = remote.config.closingAt || '';
+            viewState.manualClosed = Boolean(remote.config.manualClosed);
           }
-          current = chunk;
-        } else {
-          current = word;
+          if (remote.participants && typeof remote.participants === 'object') {
+            viewState.participants = Object.entries(remote.participants).map(([id, pData]) => ({
+              id,
+              name: pData?.name || 'Participante',
+              gifts: normalizeGifts(pData?.gifts),
+            }));
+          }
         }
+        renderResults();
+        if (showToastOnDone) showToast('Resultados actualizados');
+      } catch {
+        if (showToastOnDone) showToast('No se pudo actualizar desde la nube');
       }
     }
-    if (current) lines.push(current);
-    return lines;
-  }
 
-  function drawRoundedRect(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    ctx.lineTo(x + r, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
-    ctx.closePath();
-  }
-
-  function renderResultCanvas(canvas, state) {
-    const logicalWidth = 900;
-    const scale = 2;
-    const padX = 36;
-    const cardInnerPad = 24;
-    const contentWidth = logicalWidth - padX * 2 - cardInnerPad * 2;
-
-    const tempCtx = canvas.getContext('2d');
-    const fontFamily = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-
-    const blocks = state.participants.map((p) => {
-      const giftLayouts = p.gifts.map((g, idx) => {
-        tempCtx.font = `700 20px ${fontFamily}`;
-        const descLines = wrapText(tempCtx, `${idx + 1}. ${g.desc}`, contentWidth);
-
-        tempCtx.font = `400 17px ${fontFamily}`;
-        const notesLines = g.notes ? wrapText(tempCtx, `Obs: ${g.notes}`, contentWidth - 18) : [];
-
-        tempCtx.font = `400 15px ${fontFamily}`;
-        const linkLines = g.link ? wrapText(tempCtx, `Enlace: ${g.link}`, contentWidth - 18) : [];
-
-        const height =
-          descLines.length * 26 +
-          (notesLines.length ? notesLines.length * 22 + 4 : 0) +
-          (linkLines.length ? linkLines.length * 20 + 4 : 0) +
-          14;
-
-        return { descLines, notesLines, linkLines, height };
-      });
-
-      const bodyHeight = giftLayouts.length
-        ? giftLayouts.reduce((acc, g) => acc + g.height, 0)
-        : 36;
-      const cardHeight = 64 + 16 + bodyHeight + 16;
-      return { participant: p, giftLayouts, cardHeight };
-    });
-
-    const headerHeight = 140;
-    const footerHeight = 54;
-    const cardsTotalHeight = blocks.length
-      ? blocks.reduce((acc, b) => acc + b.cardHeight + 20, 0)
-      : 120;
-    const logicalHeight = headerHeight + 28 + cardsTotalHeight + footerHeight;
-
-    canvas.width = logicalWidth * scale;
-    canvas.height = logicalHeight * scale;
-    const ctx = canvas.getContext('2d');
-    ctx.scale(scale, scale);
-
-    ctx.fillStyle = '#FAF7F2';
-    ctx.fillRect(0, 0, logicalWidth, logicalHeight);
-
-    ctx.fillStyle = '#1B4332';
-    ctx.fillRect(0, 0, logicalWidth, headerHeight);
-    ctx.fillStyle = '#D97706';
-    ctx.fillRect(0, headerHeight - 5, logicalWidth, 5);
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = `700 32px ${fontFamily}`;
-    ctx.fillText(`🎄 ${state.eventTitle || 'Lista de Deseos de Navidad'}`, padX, 56);
-
-    ctx.fillStyle = 'rgba(255,255,255,0.88)';
-    ctx.font = `400 18px ${fontFamily}`;
-    const totalGifts = state.participants.reduce((acc, p) => acc + p.gifts.length, 0);
-    const pLabel = state.participants.length === 1 ? 'participante' : 'participantes';
-    const gLabel = totalGifts === 1 ? 'regalo' : 'regalos';
-    const formattedMin = formatCLP(state.minAmount);
-    const minLabel = formattedMin ? ` · Valor mín.: ${formattedMin}` : '';
-    const subtitle = `${state.participants.length} ${pLabel} · ${totalGifts} ${gLabel} en total${minLabel}`;
-    ctx.fillText(subtitle, padX, 90);
-
-    if (state.closingAt) {
-      ctx.font = `400 15px ${fontFamily}`;
-      ctx.fillStyle = 'rgba(255,255,255,0.78)';
-      ctx.fillText(`Cierre: ${formatDateTime(state.closingAt)}`, padX, 118);
+    rRefreshBtn.addEventListener('click', () => pullResults(true));
+    renderResults();
+    if (cloudEnabled) {
+      pullResults(false);
+      setInterval(() => pullResults(false), 10000);
     }
-
-    let cursorY = headerHeight + 28;
-
-    if (blocks.length === 0) {
-      ctx.fillStyle = '#6B7280';
-      ctx.font = `500 20px ${fontFamily}`;
-      ctx.fillText('No hay participantes registrados todavía.', padX, cursorY + 40);
-    } else {
-      blocks.forEach(({ participant, giftLayouts, cardHeight }) => {
-        const cardW = logicalWidth - padX * 2;
-        drawRoundedRect(ctx, padX, cursorY, cardW, cardHeight, 14);
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fill();
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = '#E5DFD3';
-        ctx.stroke();
-
-        ctx.save();
-        drawRoundedRect(ctx, padX, cursorY, cardW, 54, 14);
-        ctx.clip();
-        ctx.fillStyle = '#E8F3EE';
-        ctx.fillRect(padX, cursorY, cardW, 54);
-        ctx.restore();
-
-        ctx.fillStyle = '#1B4332';
-        ctx.font = `700 23px ${fontFamily}`;
-        ctx.fillText(`🎁 ${participant.name}`, padX + cardInnerPad, cursorY + 35);
-
-        const countText = `${participant.gifts.length} ${participant.gifts.length === 1 ? 'regalo' : 'regalos'}`;
-        ctx.font = `600 16px ${fontFamily}`;
-        const countW = ctx.measureText(countText).width;
-        ctx.fillStyle = '#2D6A4F';
-        ctx.fillText(countText, padX + cardW - cardInnerPad - countW, cursorY + 34);
-
-        let innerY = cursorY + 76;
-        if (giftLayouts.length === 0) {
-          ctx.fillStyle = '#6B7280';
-          ctx.font = `italic 17px ${fontFamily}`;
-          ctx.fillText('Sin regalos registrados.', padX + cardInnerPad, innerY + 6);
-        } else {
-          giftLayouts.forEach((gl) => {
-            ctx.fillStyle = '#1F2937';
-            ctx.font = `700 20px ${fontFamily}`;
-            gl.descLines.forEach((line) => {
-              ctx.fillText(line, padX + cardInnerPad, innerY);
-              innerY += 26;
-            });
-
-            if (gl.notesLines.length) {
-              ctx.fillStyle = '#4B5563';
-              ctx.font = `400 17px ${fontFamily}`;
-              gl.notesLines.forEach((line) => {
-                ctx.fillText(line, padX + cardInnerPad + 18, innerY);
-                innerY += 22;
-              });
-              innerY += 4;
-            }
-
-            if (gl.linkLines.length) {
-              ctx.fillStyle = '#1D4ED8';
-              ctx.font = `400 15px ${fontFamily}`;
-              gl.linkLines.forEach((line) => {
-                ctx.fillText(line, padX + cardInnerPad + 18, innerY);
-                innerY += 20;
-              });
-              innerY += 4;
-            }
-
-            innerY += 14;
-          });
-        }
-
-        cursorY += cardHeight + 20;
-      });
-    }
-
-    ctx.fillStyle = '#6B7280';
-    ctx.font = `400 14px ${fontFamily}`;
-    const footerText = `Generado el ${new Date().toLocaleDateString('es-ES', {
-      day: '2-digit',
-      month: 'long',
-      year: 'numeric',
-    })}`;
-    ctx.fillText(footerText, padX, logicalHeight - 22);
   }
 })();

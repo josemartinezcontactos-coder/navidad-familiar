@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lista de Deseos de Navidad Familiar</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>">
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
@@ -186,26 +186,27 @@
       <section id="tab-result" class="tab-panel">
         <div class="card">
           <div class="card-header">
-            <h2>Resultado para compartir por WhatsApp</h2>
-            <p id="result-status-desc" class="card-desc">Vista previa de la imagen resumen con todos los participantes y sus regalos.</p>
+            <h2>Enlace de resultados en tiempo real</h2>
+            <p id="result-status-desc" class="card-desc">Comparte este enlace por WhatsApp para que todos vean las listas de regalos con enlaces clicables.</p>
           </div>
 
-          <div id="result-open-notice" class="alert alert-info">
-            <strong>La recepción sigue abierta.</strong> Cuando cierre (automáticamente o al cerrarla manualmente), aquí tendrás la versión final lista para descargar y compartir.
+          <div id="result-no-db-notice" class="alert alert-warning hidden">
+            <strong>Base de datos no conectada.</strong> Conecta Firebase en <strong>Configuración</strong> para que otras personas puedan ver los resultados en tiempo real desde sus celulares.
           </div>
 
           <div class="result-actions">
-            <button type="button" id="download-image-btn" class="btn btn-primary btn-lg">
-              ⬇️ Descargar imagen (PNG)
-            </button>
-            <button type="button" id="share-whatsapp-btn" class="btn btn-whatsapp btn-lg">
+            <button type="button" id="share-results-wa-btn" class="btn btn-whatsapp btn-lg">
               📲 Compartir por WhatsApp
             </button>
+            <button type="button" id="copy-results-link-btn" class="btn btn-primary btn-lg">
+              📋 Copiar enlace de resultados
+            </button>
+            <a id="open-results-link" href="#" class="btn btn-outline btn-lg">
+              🔗 Ver resultados
+            </a>
           </div>
 
-          <div class="canvas-preview-wrap">
-            <canvas id="result-canvas" class="result-canvas"></canvas>
-          </div>
+          <div id="admin-results-preview" class="admin-lists-container"></div>
         </div>
       </section>
     </main>
@@ -299,6 +300,43 @@
     </main>
   </div>
 
+  <!-- VISTA PÚBLICA DE RESULTADOS EN TIEMPO REAL (SOLO LECTURA) -->
+  <div id="results-view" class="app-shell hidden">
+    <header class="app-header">
+      <div class="header-top">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">🎄</span>
+          <div>
+            <h1 id="r-event-title">Lista de Deseos de Navidad</h1>
+            <p class="subtitle" id="r-event-summary">Resultados en tiempo real</p>
+          </div>
+        </div>
+        <span id="r-status-badge" class="status-badge status-open">Recepción abierta</span>
+      </div>
+      <div class="deadline-bar">
+        <span id="r-deadline-text">Cargando información...</span>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <div class="card">
+        <div class="card-header row-between">
+          <div>
+            <h2>Listas de regalos de todos</h2>
+            <p id="r-min-amount-info" class="card-desc">Toca cualquier enlace de referencia para ver el regalo.</p>
+          </div>
+          <button type="button" id="r-refresh-btn" class="btn btn-sm btn-outline">🔄 Actualizar</button>
+        </div>
+
+        <div id="r-lists-container" class="admin-lists-container"></div>
+      </div>
+
+      <footer class="participant-footer">
+        <a href="./" id="r-back-to-admin-link" class="subtle-link hidden">Volver al panel de administrador</a>
+      </footer>
+    </main>
+  </div>
+
   <!-- MODAL PARA EDITAR REGALO DESDE ADMIN -->
   <div id="admin-gift-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-backdrop"></div>
@@ -330,7 +368,7 @@
     </div>
   </div>
 
-  <script src="config.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="config.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>
