@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lista de Deseos de Navidad Familiar</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
@@ -28,7 +28,7 @@
       </div>
     </header>
 
-    <nav class="tab-nav tab-nav-5" aria-label="Secciones de administración">
+    <nav class="tab-nav tab-nav-4" aria-label="Secciones de administración">
       <button type="button" class="tab-btn active" data-tab="config">
         <span class="tab-icon">⚙️</span>
         <span>Configuración</span>
@@ -41,10 +41,6 @@
       <button type="button" class="tab-btn" data-tab="lists">
         <span class="tab-icon">🎁</span>
         <span>Listas</span>
-      </button>
-      <button type="button" class="tab-btn" data-tab="result">
-        <span class="tab-icon">🔗</span>
-        <span>Resultado</span>
       </button>
       <button type="button" class="tab-btn" data-tab="history">
         <span class="tab-icon">📜</span>
@@ -206,35 +202,16 @@
             <button type="button" id="refresh-lists-btn" class="btn btn-sm btn-outline hidden">🔄 Actualizar</button>
           </div>
 
-          <div id="admin-lists-container" class="admin-lists-container"></div>
-        </div>
-      </section>
-
-      <!-- TAB: RESULTADO -->
-      <section id="tab-result" class="tab-panel">
-        <div class="card">
-          <div class="card-header">
-            <h2>Enlace de resultados en tiempo real</h2>
-            <p id="result-status-desc" class="card-desc">Comparte este enlace por WhatsApp para que todos vean las listas de regalos con enlaces clicables.</p>
-          </div>
-
-          <div id="result-no-db-notice" class="alert alert-warning hidden">
-            <strong>Base de datos no conectada.</strong> Conecta Firebase en <strong>Configuración</strong> para que otras personas puedan ver los resultados en tiempo real desde sus celulares.
-          </div>
-
-          <div class="result-actions">
+          <div class="result-actions" style="margin-bottom:14px;">
             <button type="button" id="share-results-wa-btn" class="btn btn-whatsapp btn-lg">
               📲 Compartir por WhatsApp
             </button>
             <button type="button" id="copy-results-link-btn" class="btn btn-primary btn-lg">
               📋 Copiar enlace de resultados
             </button>
-            <a id="open-results-link" href="#" class="btn btn-outline btn-lg">
-              🔗 Ver resultados
-            </a>
           </div>
 
-          <div id="admin-results-preview" class="admin-lists-container"></div>
+          <div id="admin-lists-container" class="admin-lists-container"></div>
         </div>
       </section>
 
@@ -494,7 +471,7 @@
     </div>
   </div>
 
-  <script src="config.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="config.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

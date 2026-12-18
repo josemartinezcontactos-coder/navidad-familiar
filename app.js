@@ -330,13 +330,9 @@
     const listsSubtitle = document.getElementById('lists-subtitle');
     const refreshListsBtn = document.getElementById('refresh-lists-btn');
 
-    // Result refs
-    const resultNoDbNotice = document.getElementById('result-no-db-notice');
-    const resultStatusDesc = document.getElementById('result-status-desc');
+    // Share results refs (inside Listas tab)
     const shareResultsWaBtn = document.getElementById('share-results-wa-btn');
     const copyResultsLinkBtn = document.getElementById('copy-results-link-btn');
-    const openResultsLink = document.getElementById('open-results-link');
-    const adminResultsPreview = document.getElementById('admin-results-preview');
 
     // Secret Santa & Archive refs
     const secretStatusBadge = document.getElementById('secret-status-badge');
@@ -436,11 +432,8 @@
       tabPanels.forEach((panel) => {
         panel.classList.toggle('active', panel.id === `tab-${tabName}`);
       });
-      if (state.dbUrl && (tabName === 'participants' || tabName === 'lists' || tabName === 'result' || tabName === 'history' || tabName === 'config')) {
+      if (state.dbUrl && (tabName === 'participants' || tabName === 'lists' || tabName === 'history' || tabName === 'config')) {
         pullFromCloud(true);
-      }
-      if (tabName === 'result') {
-        renderReadOnlyLists(adminResultsPreview, state);
       }
       if (tabName === 'history') {
         renderAdminHistory(adminHistoryContainer, state.history);
@@ -554,8 +547,8 @@
         saveAdminState(state);
         renderAll();
         await pushConfigToCloud();
-        switchTab('result');
-        showToast('Recepción cerrada. Ya puedes descargar o compartir la imagen.');
+        switchTab('lists');
+        showToast('Recepción cerrada. Ya puedes compartir el enlace de listas.');
       } else {
         state.manualClosed = false;
         if (state.closingAt && new Date(state.closingAt).getTime() <= Date.now()) {
@@ -1108,13 +1101,6 @@
         });
       }
 
-      // Result Tab
-      resultNoDbNotice.classList.toggle('hidden', hasDb);
-      openResultsLink.href = buildResultsLink();
-      resultStatusDesc.textContent = closed
-        ? 'Recepción cerrada. Comparte este enlace por WhatsApp para que todos vean las listas finales y abran los enlaces de cada regalo.'
-        : 'Comparte este enlace por WhatsApp para que todos vean las listas en tiempo real con enlaces clicables.';
-
       // Secret Santa Admin card (never shows pairings!)
       if (state.secretSanta?.enabled && state.secretSanta.assignments) {
         const entries = Object.values(state.secretSanta.assignments);
@@ -1135,9 +1121,6 @@
         generateSecretBtn.textContent = '🎲 Generar sorteo de Amigo Secreto';
       }
 
-      if (activeTab === 'result') {
-        renderReadOnlyLists(adminResultsPreview, state);
-      }
       if (activeTab === 'history') {
         renderAdminHistory(adminHistoryContainer, state.history);
       }
