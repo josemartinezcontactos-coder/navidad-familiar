@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lista de Deseos de Navidad Familiar</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>">
-  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
@@ -28,7 +28,7 @@
       </div>
     </header>
 
-    <nav class="tab-nav" aria-label="Secciones de administración">
+    <nav class="tab-nav tab-nav-5" aria-label="Secciones de administración">
       <button type="button" class="tab-btn active" data-tab="config">
         <span class="tab-icon">⚙️</span>
         <span>Configuración</span>
@@ -43,8 +43,12 @@
         <span>Listas</span>
       </button>
       <button type="button" class="tab-btn" data-tab="result">
-        <span class="tab-icon">🖼️</span>
+        <span class="tab-icon">🔗</span>
         <span>Resultado</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="history">
+        <span class="tab-icon">📜</span>
+        <span>Historial</span>
       </button>
     </nav>
 
@@ -132,6 +136,30 @@
             </div>
           </form>
         </div>
+
+        <div class="card">
+          <div class="card-header row-between">
+            <div>
+              <h2>🎯 Sorteo de Amigo Secreto</h2>
+              <p class="card-desc">Genera el sorteo aleatorio una sola vez. Ni tú como administrador podrás ver quién le tocó a quién.</p>
+            </div>
+            <span id="secret-status-badge" class="counter-pill">No generado</span>
+          </div>
+          <p id="secret-progress-text" class="help-text" style="margin-bottom:12px;">Se requieren al menos 3 participantes.</p>
+          <div class="form-actions">
+            <button type="button" id="generate-secret-btn" class="btn btn-secondary">🎲 Generar sorteo de Amigo Secreto</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>🎄 Nuevo año / Reiniciar listas</h2>
+            <p class="card-desc">Guarda las listas actuales en el Historial y reinicia regalos y sorteo para el próximo año, manteniendo los mismos enlaces para quienes sigan.</p>
+          </div>
+          <div class="form-actions">
+            <button type="button" id="archive-year-btn" class="btn btn-outline">📜 Guardar año en historial e iniciar nuevo año</button>
+          </div>
+        </div>
       </section>
 
       <!-- TAB: PARTICIPANTES -->
@@ -209,6 +237,17 @@
           <div id="admin-results-preview" class="admin-lists-container"></div>
         </div>
       </section>
+
+      <!-- TAB: HISTORIAL ADMIN -->
+      <section id="tab-history" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>📜 Historial de años anteriores</h2>
+            <p class="card-desc">Consulta las listas de deseos guardadas de años anteriores.</p>
+          </div>
+          <div id="admin-history-container" class="admin-lists-container"></div>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -230,18 +269,50 @@
       </div>
     </header>
 
-    <nav class="tab-nav tab-nav-2" aria-label="Vistas del participante">
+    <nav id="p-tab-nav" class="tab-nav tab-nav-4" aria-label="Vistas del participante">
       <button type="button" class="tab-btn p-tab-btn active" data-ptab="mine">
         <span class="tab-icon">🎁</span>
         <span>Mi lista</span>
       </button>
       <button type="button" class="tab-btn p-tab-btn" data-ptab="all">
         <span class="tab-icon">👨‍👩‍👧‍👦</span>
-        <span>Ver listas de todos</span>
+        <span>Listas de todos</span>
+      </button>
+      <button type="button" class="tab-btn p-tab-btn" data-ptab="secret">
+        <span class="tab-icon">🎯</span>
+        <span>Amigo secreto</span>
+      </button>
+      <button type="button" class="tab-btn p-tab-btn" data-ptab="history">
+        <span class="tab-icon">📜</span>
+        <span>Historial</span>
       </button>
     </nav>
 
     <main class="app-main">
+      <div id="p-removed-banner" class="alert alert-warning hidden">
+        <strong>No estás incluido en el intercambio actual.</strong> Este enlace ya no se encuentra activo para el año en curso.
+      </div>
+
+      <!-- PANTALLA INICIAL OBLIGATORIA DE RULETA (SOLO LA PRIMERA VEZ) -->
+      <section id="p-roulette-gate" class="card roulette-card hidden">
+        <div class="card-header" style="text-align:center;">
+          <h2>🎡 ¡Es hora del sorteo!</h2>
+          <p class="card-desc">Gira la ruleta para descubrir a tu Amigo Secreto. Solo puedes hacerlo una vez y nadie más sabrá tu resultado.</p>
+        </div>
+        <div class="roulette-wrap">
+          <div class="roulette-pointer" aria-hidden="true">▼</div>
+          <canvas id="p-gate-canvas" width="300" height="300" class="roulette-canvas"></canvas>
+        </div>
+        <div id="p-gate-actions" class="form-actions" style="justify-content:center;margin-top:14px;">
+          <button type="button" id="p-gate-spin-btn" class="btn btn-primary btn-lg">🎡 Girar ruleta</button>
+        </div>
+        <div id="p-gate-result" class="secret-reveal hidden">
+          <p class="secret-label">🎁 Tu Amigo Secreto es:</p>
+          <p id="p-gate-target-name" class="secret-name"></p>
+          <button type="button" id="p-gate-continue-btn" class="btn btn-primary" style="margin-top:10px;">Continuar a las listas</button>
+        </div>
+      </section>
+
       <div id="p-closed-banner" class="alert alert-warning hidden">
         <strong>Recepción cerrada.</strong> El tiempo para proponer o editar regalos ha terminado. Ya no es posible hacer cambios en tu lista.
       </div>
@@ -321,6 +392,34 @@
         </div>
       </section>
 
+      <section id="ptab-secret" class="tab-panel p-tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>🎯 Mi Amigo Secreto</h2>
+            <p class="card-desc">Tu resultado es definitivo y privado: solo tú puedes verlo desde tu enlace.</p>
+          </div>
+          <div id="p-secret-pending" class="empty-state">
+            <span class="empty-icon">🎲</span>
+            <p>El sorteo de Amigo Secreto aún no se ha generado para este año.</p>
+          </div>
+          <div id="p-secret-result-box" class="secret-reveal hidden">
+            <p class="secret-label">🎁 Te tocó regalarle a:</p>
+            <p id="p-secret-name" class="secret-name"></p>
+            <button type="button" id="p-view-secret-gifts-btn" class="btn btn-primary" style="margin-top:10px;">🎁 Ver su lista de regalos</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="ptab-history" class="tab-panel p-tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>📜 Mi historial de regalos</h2>
+            <p class="card-desc">Tus listas de deseos de años anteriores.</p>
+          </div>
+          <div id="p-history-container" class="admin-lists-container"></div>
+        </div>
+      </section>
+
       <footer class="participant-footer">
         <a href="./" id="back-to-admin-link" class="subtle-link hidden">Volver al panel de administrador</a>
       </footer>
@@ -395,7 +494,7 @@
     </div>
   </div>
 
-  <script src="config.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="config.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

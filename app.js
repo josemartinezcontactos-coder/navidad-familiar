@@ -154,6 +154,38 @@
     return res.json();
   }
 
+  function xorCipherText(text, key) {
+    const bytes = new TextEncoder().encode(text);
+    const keyBytes = new TextEncoder().encode(key);
+    const out = new Uint8Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) {
+      out[i] = bytes[i] ^ keyBytes[i % keyBytes.length];
+    }
+    let bin = '';
+    out.forEach((b) => {
+      bin += String.fromCharCode(b);
+    });
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function xorDecipherText(encoded, key) {
+    try {
+      let b64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const keyBytes = new TextEncoder().encode(key);
+      const out = new Uint8Array(bytes.length);
+      for (let i = 0; i < bytes.length; i++) {
+        out[i] = bytes[i] ^ keyBytes[i % keyBytes.length];
+      }
+      return new TextDecoder().decode(out);
+    } catch {
+      return null;
+    }
+  }
+
   // --- State ---
   function defaultState() {
     const presetDb = normalizeDbUrl(window.APP_CONFIG?.databaseUrl || '');
@@ -166,6 +198,8 @@
       closingAt: '',
       manualClosed: false,
       participants: [],
+      secretSanta: null,
+      history: {},
     };
   }
 
@@ -304,6 +338,13 @@
     const openResultsLink = document.getElementById('open-results-link');
     const adminResultsPreview = document.getElementById('admin-results-preview');
 
+    // Secret Santa & Archive refs
+    const secretStatusBadge = document.getElementById('secret-status-badge');
+    const secretProgressText = document.getElementById('secret-progress-text');
+    const generateSecretBtn = document.getElementById('generate-secret-btn');
+    const archiveYearBtn = document.getElementById('archive-year-btn');
+    const adminHistoryContainer = document.getElementById('admin-history-container');
+
     // Modal refs
     const modal = document.getElementById('admin-gift-modal');
     const modalTitle = document.getElementById('modal-title');
@@ -338,6 +379,8 @@
       await dbRequest(state.dbUrl, `events/${state.eventId}`, 'PUT', {
         config: buildConfigPayload(),
         participants: participantsObj,
+        secretSanta: state.secretSanta || null,
+        history: state.history || {},
       });
     }
 
@@ -373,6 +416,8 @@
             gifts: normalizeGifts(pData?.gifts),
           }));
         }
+        state.secretSanta = remote.secretSanta || null;
+        state.history = remote.history && typeof remote.history === 'object' ? remote.history : {};
         saveAdminState(state);
         renderAll();
         if (!silent) showToast('Listas actualizadas desde la nube');
@@ -391,11 +436,14 @@
       tabPanels.forEach((panel) => {
         panel.classList.toggle('active', panel.id === `tab-${tabName}`);
       });
-      if (state.dbUrl && (tabName === 'participants' || tabName === 'lists' || tabName === 'result')) {
+      if (state.dbUrl && (tabName === 'participants' || tabName === 'lists' || tabName === 'result' || tabName === 'history' || tabName === 'config')) {
         pullFromCloud(true);
       }
       if (tabName === 'result') {
         renderReadOnlyLists(adminResultsPreview, state);
+      }
+      if (tabName === 'history') {
+        renderAdminHistory(adminHistoryContainer, state.history);
       }
     }
 
@@ -518,6 +566,115 @@
         await pushConfigToCloud();
         showToast('Recepción reabierta');
       }
+    });
+
+    generateSecretBtn.addEventListener('click', async () => {
+      if (state.secretSanta?.enabled) {
+        showToast('El sorteo de Amigo Secreto ya fue generado para este año.');
+        return;
+      }
+      if (state.participants.length < 3) {
+        showToast('Se necesitan al menos 3 participantes para hacer el sorteo.');
+        return;
+      }
+      const ok = window.confirm(
+        `¿Generar el sorteo aleatorio de Amigo Secreto con los ${state.participants.length} participantes actuales?\n\nEsta acción es definitiva para este año y ni tú podrás ver los resultados.`
+      );
+      if (!ok) return;
+
+      const shuffled = [...state.participants];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+
+      const assignments = {};
+      for (let i = 0; i < shuffled.length; i++) {
+        const giver = shuffled[i];
+        const receiver = shuffled[(i + 1) % shuffled.length];
+        const key = `${giver.id}::navidad-secreto::${state.eventId}`;
+        const cipher = xorCipherText(
+          JSON.stringify({ id: receiver.id, name: receiver.name }),
+          key
+        );
+        assignments[giver.id] = { cipher, spun: false };
+      }
+
+      const secretData = {
+        enabled: true,
+        createdAt: new Date().toISOString(),
+        assignments,
+      };
+      state.secretSanta = secretData;
+      saveAdminState(state);
+      renderAll();
+
+      if (state.dbUrl) {
+        try {
+          await dbRequest(state.dbUrl, `events/${state.eventId}/secretSanta`, 'PUT', secretData);
+        } catch {
+          showToast('Error al guardar el sorteo en la nube');
+          return;
+        }
+      }
+      showToast('🎯 ¡Sorteo generado en secreto! Ya pueden girar la ruleta.');
+    });
+
+    archiveYearBtn.addEventListener('click', async () => {
+      const currentYear = String(new Date().getFullYear());
+      const yearLabel = window.prompt(
+        '¿Con qué año o nombre quieres guardar las listas actuales en el Historial?\n(Se limpiarán los regalos y el sorteo para iniciar el nuevo año manteniendo los mismos enlaces)',
+        currentYear
+      );
+      if (!yearLabel || !yearLabel.trim()) return;
+      const cleanYear = yearLabel.trim();
+
+      const archiveId = `${cleanYear.replace(/[^a-zA-Z0-9_-]/g, '')}_${generateId().slice(0, 4)}`;
+      const archivedParticipants = {};
+      state.participants.forEach((p) => {
+        archivedParticipants[p.id] = {
+          name: p.name,
+          gifts: p.gifts,
+        };
+      });
+
+      const archiveEntry = {
+        year: cleanYear,
+        label: state.eventTitle || `Navidad ${cleanYear}`,
+        archivedAt: new Date().toISOString(),
+        participants: archivedParticipants,
+      };
+
+      if (!state.history || typeof state.history !== 'object') state.history = {};
+      state.history[archiveId] = archiveEntry;
+
+      // Reset current year while keeping same eventId and participant IDs/links
+      state.participants = state.participants.map((p) => ({
+        ...p,
+        gifts: [],
+      }));
+      state.secretSanta = null;
+      state.closingAt = '';
+      state.manualClosed = false;
+      const nextNum = parseInt(cleanYear, 10);
+      if (Number.isFinite(nextNum)) {
+        state.eventTitle = `Lista de Deseos de Navidad ${nextNum + 1}`;
+      }
+      configDirty = false;
+      saveAdminState(state);
+      renderAll();
+
+      if (state.dbUrl) {
+        try {
+          await dbRequest(state.dbUrl, `events/${state.eventId}/history/${archiveId}`, 'PUT', archiveEntry);
+          await dbRequest(state.dbUrl, `events/${state.eventId}/secretSanta`, 'DELETE');
+          await pushFullEventToCloud();
+        } catch {
+          showToast('Error al guardar el nuevo año en la nube');
+          return;
+        }
+      }
+      showToast(`🎄 Año ${cleanYear} guardado en Historial. ¡Listo para el nuevo año!`);
     });
 
     addParticipantForm.addEventListener('submit', async (e) => {
@@ -958,8 +1115,31 @@
         ? 'Recepción cerrada. Comparte este enlace por WhatsApp para que todos vean las listas finales y abran los enlaces de cada regalo.'
         : 'Comparte este enlace por WhatsApp para que todos vean las listas en tiempo real con enlaces clicables.';
 
+      // Secret Santa Admin card (never shows pairings!)
+      if (state.secretSanta?.enabled && state.secretSanta.assignments) {
+        const entries = Object.values(state.secretSanta.assignments);
+        const spunCount = entries.filter((a) => a && a.spun).length;
+        secretStatusBadge.textContent = spunCount === entries.length ? '✅ Completado' : '🎯 En curso';
+        secretStatusBadge.classList.add('connected');
+        secretProgressText.textContent = `${spunCount} de ${entries.length} participantes ya giraron su ruleta.`;
+        generateSecretBtn.disabled = true;
+        generateSecretBtn.textContent = '🔒 Sorteo ya generado';
+      } else {
+        secretStatusBadge.textContent = 'No generado';
+        secretStatusBadge.classList.remove('connected');
+        secretProgressText.textContent =
+          state.participants.length < 3
+            ? `Tienes ${state.participants.length} participantes. Se requieren al menos 3 para generar el sorteo.`
+            : `Listo para sortear entre ${state.participants.length} participantes.`;
+        generateSecretBtn.disabled = state.participants.length < 3;
+        generateSecretBtn.textContent = '🎲 Generar sorteo de Amigo Secreto';
+      }
+
       if (activeTab === 'result') {
         renderReadOnlyLists(adminResultsPreview, state);
+      }
+      if (activeTab === 'history') {
+        renderAdminHistory(adminHistoryContainer, state.history);
       }
     }
 
@@ -1090,11 +1270,30 @@
     let allParticipants = hasAdminInThisBrowser
       ? loadAdminState().participants
       : [ctx.participant];
+    let secretSantaState = hasAdminInThisBrowser ? loadAdminState().secretSanta : null;
+    let historyState = hasAdminInThisBrowser ? loadAdminState().history || {} : {};
+    let removedFromEvent = false;
+    let gateDismissed = false;
+    let isSpinning = false;
     let activePTab = 'mine';
 
     // DOM refs
+    const pTabNav = document.getElementById('p-tab-nav');
     const pTabBtns = document.querySelectorAll('.p-tab-btn');
     const pTabPanels = document.querySelectorAll('.p-tab-panel');
+    const pRemovedBanner = document.getElementById('p-removed-banner');
+    const pRouletteGate = document.getElementById('p-roulette-gate');
+    const pGateCanvas = document.getElementById('p-gate-canvas');
+    const pGateSpinBtn = document.getElementById('p-gate-spin-btn');
+    const pGateActions = document.getElementById('p-gate-actions');
+    const pGateResult = document.getElementById('p-gate-result');
+    const pGateTargetName = document.getElementById('p-gate-target-name');
+    const pGateContinueBtn = document.getElementById('p-gate-continue-btn');
+    const pSecretPending = document.getElementById('p-secret-pending');
+    const pSecretResultBox = document.getElementById('p-secret-result-box');
+    const pSecretName = document.getElementById('p-secret-name');
+    const pViewSecretGiftsBtn = document.getElementById('p-view-secret-gifts-btn');
+    const pHistoryContainer = document.getElementById('p-history-container');
     const pAllListsContainer = document.getElementById('p-all-lists-container');
     const pRefreshAllBtn = document.getElementById('p-refresh-all-btn');
     const pEventTitle = document.getElementById('p-event-title');
@@ -1120,10 +1319,30 @@
     const pSendWhatsappBtn = document.getElementById('p-send-whatsapp-btn');
     const pCopySyncBtn = document.getElementById('p-copy-sync-btn');
 
+    function getMySecretTarget() {
+      if (!secretSantaState?.enabled || !secretSantaState.assignments) return null;
+      const myAssign = secretSantaState.assignments[participantId];
+      if (!myAssign || !myAssign.cipher) return null;
+      const evId = eventIdFromUrl || (hasAdminInThisBrowser ? loadAdminState().eventId : '');
+      const key = `${participantId}::navidad-secreto::${evId}`;
+      const raw = xorDecipherText(myAssign.cipher, key);
+      if (!raw) return null;
+      try {
+        const parsed = JSON.parse(raw);
+        return { ...parsed, spun: Boolean(myAssign.spun) };
+      } catch {
+        return null;
+      }
+    }
+
     async function pullParticipantFromCloud(showToastOnDone = false) {
       if (!cloudEnabled) {
         if (hasAdminInThisBrowser) {
-          allParticipants = loadAdminState().participants;
+          const adm = loadAdminState();
+          allParticipants = adm.participants;
+          secretSantaState = adm.secretSanta;
+          historyState = adm.history || {};
+          removedFromEvent = !allParticipants.some((p) => p.id === participantId);
         } else {
           allParticipants = [ctx.participant];
         }
@@ -1141,7 +1360,7 @@
             manualClosed: Boolean(remote.config.manualClosed),
           };
         }
-        if (remote?.participants && typeof remote.participants === 'object') {
+        if (remote && remote.participants && typeof remote.participants === 'object') {
           allParticipants = Object.entries(remote.participants).map(([id, pData]) => ({
             id,
             name: pData?.name || 'Participante',
@@ -1149,10 +1368,15 @@
           }));
           const me = allParticipants.find((p) => p.id === participantId);
           if (me) {
+            removedFromEvent = false;
             ctx.participant.name = me.name;
             ctx.participant.gifts = me.gifts;
+          } else {
+            removedFromEvent = true;
           }
         }
+        secretSantaState = remote?.secretSanta || null;
+        historyState = remote?.history && typeof remote.history === 'object' ? remote.history : {};
         renderParticipant();
         if (showToastOnDone) showToast('Listas actualizadas');
       } catch {
@@ -1160,18 +1384,67 @@
       }
     }
 
+    function switchPTab(tab) {
+      activePTab = tab;
+      pTabBtns.forEach((b) => b.classList.toggle('active', b.dataset.ptab === activePTab));
+      pTabPanels.forEach((panel) => panel.classList.toggle('active', panel.id === `ptab-${activePTab}`));
+      if (activePTab === 'all' || activePTab === 'secret' || activePTab === 'history') {
+        pullParticipantFromCloud(false);
+      }
+    }
+
     pTabBtns.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        activePTab = btn.dataset.ptab;
-        pTabBtns.forEach((b) => b.classList.toggle('active', b.dataset.ptab === activePTab));
-        pTabPanels.forEach((panel) => panel.classList.toggle('active', panel.id === `ptab-${activePTab}`));
-        if (activePTab === 'all') {
-          pullParticipantFromCloud(false);
-        }
-      });
+      btn.addEventListener('click', () => switchPTab(btn.dataset.ptab));
     });
 
     pRefreshAllBtn.addEventListener('click', () => pullParticipantFromCloud(true));
+
+    pViewSecretGiftsBtn.addEventListener('click', () => {
+      switchPTab('all');
+    });
+
+    pGateSpinBtn.addEventListener('click', () => {
+      if (isSpinning) return;
+      const mySecret = getMySecretTarget();
+      if (!mySecret) return;
+
+      isSpinning = true;
+      pGateSpinBtn.disabled = true;
+      const wheelNames = allParticipants
+        .filter((p) => p.id !== participantId)
+        .map((p) => p.name);
+      if (!wheelNames.includes(mySecret.name)) wheelNames.push(mySecret.name);
+
+      spinWheelToTarget(pGateCanvas, wheelNames, mySecret.name, async () => {
+        isSpinning = false;
+        if (secretSantaState?.assignments?.[participantId]) {
+          secretSantaState.assignments[participantId].spun = true;
+        }
+        if (hasAdminInThisBrowser) {
+          const adm = loadAdminState();
+          if (adm.secretSanta?.assignments?.[participantId]) {
+            adm.secretSanta.assignments[participantId].spun = true;
+            saveAdminState(adm);
+          }
+        }
+        if (cloudEnabled) {
+          await dbRequest(
+            dbUrl,
+            `events/${eventIdFromUrl}/secretSanta/assignments/${participantId}/spun`,
+            'PUT',
+            true
+          ).catch(() => {});
+        }
+        pGateActions.classList.add('hidden');
+        pGateTargetName.textContent = mySecret.name;
+        pGateResult.classList.remove('hidden');
+      });
+    });
+
+    pGateContinueBtn.addEventListener('click', () => {
+      gateDismissed = true;
+      renderParticipant();
+    });
 
     async function saveParticipantGifts(nextGifts) {
       ctx.participant.gifts = nextGifts;
@@ -1273,9 +1546,15 @@
     function renderParticipant() {
       if (!cloudEnabled) {
         ctx = loadLocalParticipantContext();
-        allParticipants = hasAdminInThisBrowser
-          ? loadAdminState().participants
-          : [ctx.participant];
+        if (hasAdminInThisBrowser) {
+          const adm = loadAdminState();
+          allParticipants = adm.participants;
+          secretSantaState = adm.secretSanta;
+          historyState = adm.history || {};
+          removedFromEvent = !allParticipants.some((p) => p.id === participantId);
+        } else {
+          allParticipants = [ctx.participant];
+        }
       }
       const { config, participant } = ctx;
       const closed = isClosed(config);
@@ -1300,6 +1579,39 @@
       } else {
         pDeadlineText.textContent = cloudEnabled ? '☁️ Guardado automático activo' : 'Recepción abierta';
       }
+
+      // Handle removed participant
+      if (removedFromEvent) {
+        pRemovedBanner.classList.remove('hidden');
+        pTabNav.classList.add('hidden');
+        pRouletteGate.classList.add('hidden');
+        pClosedBanner.classList.add('hidden');
+        pTabPanels.forEach((panel) => panel.classList.add('hidden'));
+        return;
+      }
+      pRemovedBanner.classList.add('hidden');
+      pTabPanels.forEach((panel) => panel.classList.remove('hidden'));
+
+      // Handle mandatory first-time roulette gate
+      const mySecret = getMySecretTarget();
+      const gateShowingResult = !pGateResult.classList.contains('hidden');
+      const showGate = Boolean(mySecret && (!mySecret.spun || gateShowingResult) && !gateDismissed);
+      if (showGate) {
+        pTabNav.classList.add('hidden');
+        pClosedBanner.classList.add('hidden');
+        pTabPanels.forEach((panel) => panel.classList.add('hidden'));
+        pRouletteGate.classList.remove('hidden');
+        if (!isSpinning && !gateShowingResult) {
+          const wheelNames = allParticipants
+            .filter((p) => p.id !== participantId)
+            .map((p) => p.name);
+          if (!wheelNames.includes(mySecret.name)) wheelNames.push(mySecret.name);
+          drawRouletteWheel(pGateCanvas, wheelNames, 0);
+        }
+        return;
+      }
+      pRouletteGate.classList.add('hidden');
+      pTabNav.classList.remove('hidden');
 
       pClosedBanner.classList.toggle('hidden', !closed);
       pFormCard.classList.toggle('hidden', closed);
@@ -1364,6 +1676,19 @@
 
       if (activePTab === 'all') {
         renderReadOnlyLists(pAllListsContainer, { participants: allParticipants });
+      }
+      if (activePTab === 'secret') {
+        if (mySecret && mySecret.spun) {
+          pSecretPending.classList.add('hidden');
+          pSecretResultBox.classList.remove('hidden');
+          pSecretName.textContent = mySecret.name;
+        } else {
+          pSecretPending.classList.remove('hidden');
+          pSecretResultBox.classList.add('hidden');
+        }
+      }
+      if (activePTab === 'history') {
+        renderParticipantHistory(pHistoryContainer, historyState, participantId);
       }
     }
 
@@ -1576,5 +1901,170 @@
       pullResults(false);
       setInterval(() => pullResults(false), 10000);
     }
+  }
+
+  // =========================================================
+  // ROULETTE WHEEL & HISTORY HELPERS
+  // =========================================================
+  function drawRouletteWheel(canvas, names, rotationRad) {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const size = canvas.width;
+    const center = size / 2;
+    const radius = center - 8;
+    const sliceCount = Math.max(names.length, 1);
+    const sliceAngle = (Math.PI * 2) / sliceCount;
+    const colors = ['#1B4332', '#B91C1C', '#2D6A4F', '#D97706'];
+
+    ctx.clearRect(0, 0, size, size);
+
+    for (let i = 0; i < sliceCount; i++) {
+      const start = rotationRad + i * sliceAngle;
+      const end = start + sliceAngle;
+
+      ctx.beginPath();
+      ctx.moveTo(center, center);
+      ctx.arc(center, center, radius, start, end);
+      ctx.closePath();
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#FAF7F2';
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(center, center);
+      ctx.rotate(start + sliceAngle / 2);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 14px system-ui, -apple-system, sans-serif';
+      const label = (names[i] || '').slice(0, 14);
+      ctx.fillText(label, radius - 14, 5);
+      ctx.restore();
+    }
+
+    ctx.beginPath();
+    ctx.arc(center, center, 18, 0, Math.PI * 2);
+    ctx.fillStyle = '#FAF7F2';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#D97706';
+    ctx.stroke();
+  }
+
+  function spinWheelToTarget(canvas, names, targetName, onDone) {
+    const idx = Math.max(0, names.indexOf(targetName));
+    const sliceAngle = (Math.PI * 2) / Math.max(names.length, 1);
+    const targetMod = -Math.PI / 2 - (idx + 0.5) * sliceAngle;
+    const totalRotation = Math.PI * 2 * 6 + ((targetMod % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+
+    const duration = 3400;
+    const startTime = performance.now();
+
+    function frame(now) {
+      const elapsed = now - startTime;
+      const t = Math.min(1, elapsed / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      drawRouletteWheel(canvas, names, totalRotation * eased);
+      if (t < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        onDone();
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function sortHistoryEntries(historyObj) {
+    if (!historyObj || typeof historyObj !== 'object') return [];
+    return Object.values(historyObj).sort((a, b) => {
+      const ta = new Date(a?.archivedAt || 0).getTime();
+      const tb = new Date(b?.archivedAt || 0).getTime();
+      return tb - ta;
+    });
+  }
+
+  function renderAdminHistory(container, historyObj) {
+    container.innerHTML = '';
+    const entries = sortHistoryEntries(historyObj);
+    if (entries.length === 0) {
+      container.innerHTML =
+        '<div class="empty-state"><span class="empty-icon">📜</span><p>Aún no hay años guardados en el historial.</p></div>';
+      return;
+    }
+
+    entries.forEach((entry) => {
+      const yearCard = document.createElement('div');
+      yearCard.className = 'admin-participant-block';
+
+      const hHeader = document.createElement('div');
+      hHeader.className = 'admin-participant-header';
+      const title = document.createElement('h3');
+      title.textContent = `🎄 ${entry.year || ''} — ${entry.label || 'Navidad'}`;
+      hHeader.appendChild(title);
+      yearCard.appendChild(hHeader);
+
+      const participantsList = Object.entries(entry.participants || {}).map(([id, p]) => ({
+        id,
+        name: p?.name || 'Participante',
+        gifts: normalizeGifts(p?.gifts),
+      }));
+      const inner = document.createElement('div');
+      inner.className = 'admin-lists-container';
+      renderReadOnlyLists(inner, { participants: participantsList });
+      yearCard.appendChild(inner);
+      container.appendChild(yearCard);
+    });
+  }
+
+  function renderParticipantHistory(container, historyObj, participantId) {
+    container.innerHTML = '';
+    const entries = sortHistoryEntries(historyObj);
+    const myYears = entries
+      .map((entry) => {
+        const pData = entry?.participants?.[participantId];
+        if (!pData) return null;
+        return {
+          year: entry.year,
+          label: entry.label,
+          gifts: normalizeGifts(pData.gifts),
+        };
+      })
+      .filter(Boolean);
+
+    if (myYears.length === 0) {
+      container.innerHTML =
+        '<div class="empty-state"><span class="empty-icon">📜</span><p>Aún no tienes listas guardadas de años anteriores.</p></div>';
+      return;
+    }
+
+    myYears.forEach((yr) => {
+      const block = document.createElement('div');
+      block.className = 'admin-participant-block';
+      const header = document.createElement('div');
+      header.className = 'admin-participant-header';
+      const h3 = document.createElement('h3');
+      h3.textContent = `🎄 ${yr.year || ''} — ${yr.label || 'Navidad'}`;
+      const pill = document.createElement('span');
+      pill.className = 'counter-pill';
+      pill.textContent = `${yr.gifts.length} ${yr.gifts.length === 1 ? 'regalo' : 'regalos'}`;
+      header.append(h3, pill);
+      block.appendChild(header);
+
+      if (yr.gifts.length === 0) {
+        const pEmpty = document.createElement('p');
+        pEmpty.className = 'help-text';
+        pEmpty.textContent = 'Sin regalos registrados ese año.';
+        block.appendChild(pEmpty);
+      } else {
+        const ul = document.createElement('ul');
+        ul.className = 'gifts-list';
+        yr.gifts.forEach((g, idx) => {
+          ul.appendChild(createGiftListItem(g, idx, { editable: false }));
+        });
+        block.appendChild(ul);
+      }
+      container.appendChild(block);
+    });
   }
 })();
